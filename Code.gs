@@ -1,4 +1,4 @@
-// VERSION 1.0.0 — EcoOils JMS & JHA Builder backend (Google Apps Script)
+// VERSION 1.1.0 — EcoOils JMS & JHA Builder backend (Google Apps Script)
 // Deploy: Extensions > Apps Script (personal Gmail) > paste > run setup() once > Deploy > New deployment > Web app
 //   Execute as: Me   |   Who has access: Anyone   (every data call still needs a login token)
 
@@ -55,7 +55,7 @@ function doPost(e) {
     if (a === 'login') return json_(login_(req));
     var user = auth_(req.token);
     if (!user) return json_({ ok: false, error: 'AUTH' });
-    var write = ['save', 'delete', 'lessonSave', 'lessonDelete', 'addUser', 'removeUser'].indexOf(a) >= 0;
+    var write = ['save', 'delete', 'lessonSave', 'lessonDelete', 'addUser', 'removeUser', 'libSave'].indexOf(a) >= 0;
     if (write) {
       if (user.role === 'viewer') return json_({ ok: false, error: 'FORBIDDEN' });
       var lock = LockService.getScriptLock();
@@ -79,6 +79,9 @@ function route_(a, req, user) {
     case 'lessonSave': return lessonSave_(req.lesson, user);
     case 'lessonDelete': return lessonDelete_(req.id, user);
     case 'verify': return verify_(req.ref, req.rev);
+    case 'libGet': return libGet_();
+    case 'libSave': return libSave_(req.lib, user);
+    case 'translate': return translate_(req.texts, req.to, req.from);
     case 'users': return need_(user, 'admin') || { ok: true, users: rows_('Users').map(function (u) { return { email: u.email, name: u.name, role: u.role, notify: u.notify, hasPin: !!u.pinHash }; }) };
     case 'addUser': return need_(user, 'admin') || addUser_(req.user);
     case 'removeUser': return need_(user, 'admin') || removeUser_(req.email);
@@ -252,6 +255,52 @@ function lessonDelete_(id, user) {
   return { ok: true };
 }
 
+/* ============ hazard library overlay (your edits, approvals, counts, cached translations) ============ */
+// The base library ships inside index.html. This file holds only what you changed or approved,
+// so every device sees the same library. The app merges before saving (never blind overwrite).
+function libFile_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('LIB_FILE');
+  if (id) { try { return DriveApp.getFileById(id); } catch (e) { } }
+  var f = folder_().createFile('library_overlay.json', '{}', 'application/json');
+  p.setProperty('LIB_FILE', f.getId());
+  return f;
+}
+function libGet_() {
+  var txt = libFile_().getBlob().getDataAsString();
+  var lib = {};
+  try { lib = JSON.parse(txt || '{}'); } catch (e) { lib = {}; }
+  return { ok: true, lib: lib };
+}
+function libSave_(lib, user) {
+  if (!lib || typeof lib !== 'object') return { ok: false, error: 'BAD_LIB' };
+  var json = JSON.stringify(lib);
+  if (json.length > 8000000) return { ok: false, error: 'TOO_BIG' };
+  libFile_().setContent(json);
+  log_(user.email, 'LIB_SAVE', 'add=' + ((lib.add || []).length) + ' pend=' + ((lib.pend || []).length));
+  return { ok: true, ts: lib.ts || 0 };
+}
+
+/* ============ free translation (Google built-in LanguageApp, no API key, no billing) ============ */
+// Each unique line is translated once; the app caches the result in the library overlay.
+function translate_(texts, to, from) {
+  if (!texts || !texts.length || texts.length > 60) return { ok: false, error: 'BAD_TEXTS' };
+  if (['en', 'ms', 'id'].indexOf(to) < 0) return { ok: false, error: 'BAD_LANG' };
+  var src = ['en', 'ms', 'id'].indexOf(from) >= 0 ? from : '';
+  var cache = CacheService.getScriptCache(), out = [];
+  for (var i = 0; i < texts.length; i++) {
+    var t = String(texts[i] || '').slice(0, 800);
+    if (!t.trim()) { out.push(''); continue; }
+    var key = 'TR_' + to + '_' + src + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, t)).slice(0, 22);
+    var hit = cache.get(key);
+    if (hit !== null) { out.push(hit); continue; }
+    var r;
+    try { r = LanguageApp.translate(t, src, to); } catch (e) { return { ok: false, error: 'TRANSLATE', message: String(e) }; }
+    cache.put(key, r, 21600);
+    out.push(r);
+  }
+  return { ok: true, out: out };
+}
+
 /* ============ users ============ */
 function addUser_(u) {
   var email = norm_(u && u.email);
@@ -268,7 +317,7 @@ function removeUser_(email) {
 }
 
 /* ============ sheet / drive helpers ============ */
-function version_() { return '1.0.0'; }
+function version_() { return '1.1.0'; }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function pad2_(n) { return ('0' + n).slice(-2); }
 function split_(s) { return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(String); }
