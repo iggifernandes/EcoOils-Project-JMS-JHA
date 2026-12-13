@@ -1,6 +1,6 @@
 # EcoOils Project – JMS & JHA Builder
 
-Single-file web app (`index.html`, v1.2.0) for Work Method Statements (JMS) and Job Hazard Analyses (JHA, form QF/HS/01-02), with automatic revisions and lessons learned attached.
+Single-file web app (`index.html`, v1.2.1) for Work Method Statements (JMS) and Job Hazard Analyses (JHA, form QF/HS/01-02), with automatic revisions and lessons learned attached.
 
 ## What it does
 - **Review a contractor JHA**: import Excel / Word / CSV or paste rows. The **Council check** flags missing hazards, missing or weak controls (PPE-only, vague, wordy), low RAM on high-risk work, missing Life Saving Rules. One click fixes or adds the library's crisp controls.
