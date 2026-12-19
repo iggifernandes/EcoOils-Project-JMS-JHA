@@ -1,4 +1,4 @@
-// VERSION 1.1.0 — EcoOils JMS & JHA Builder backend (Google Apps Script)
+// VERSION 1.1.1 — EcoOils JMS & JHA Builder backend (Google Apps Script)
 // Deploy: Extensions > Apps Script (personal Gmail) > paste > run setup() once > Deploy > New deployment > Web app
 //   Execute as: Me   |   Who has access: Anyone   (every data call still needs a login token)
 
@@ -232,7 +232,7 @@ function notify_(doc, h) {
     'Revision ' + pad2_(h.rev) + ' issued on ' + h.date + '.\nReason: ' + (h.reason || '') + '\n\n' +
     'PTW: ' + (doc.data.ptw || '-') + (h.rev > 0 ? '\nAll earlier printed copies are superseded. Print the new revision from the app and replace the old copy.' : '');
   users.forEach(function (u) {
-    try { MailApp.sendEmail({ to: u.email, subject: '[' + doc.ref + '] Revision ' + pad2_(h.rev) + (h.rev > 0 ? ' issued – reprint required' : ' issued'), body: body }); } catch (e) { log_(u.email, 'MAIL_FAIL', String(e)); }
+    try { sendNotice_({ to: u.email, subject: '[' + doc.ref + '] Revision ' + pad2_(h.rev) + (h.rev > 0 ? ' issued – reprint required' : ' issued'), body: body }); } catch (e) { log_(u.email, 'MAIL_FAIL', String(e)); }
   });
 }
 
@@ -369,3 +369,9 @@ function sub_(name) {
 function log_(email, action, detail) {
   try { sheet_('Log').appendRow([new Date().toISOString(), email, action, detail]); } catch (e) { }
 }
+
+/* ===== EMAILS SWITCH =====
+   Notices, digests and reminders are OFF unless Script Property EMAILS_OFF = no (Project Settings > Script properties).
+   PIN / OTP / login codes are never switched off, so "Forgot PIN" keeps working. */
+function emailsOff_() { try { return String(PropertiesService.getScriptProperties().getProperty('EMAILS_OFF') || 'yes').toLowerCase() !== 'no'; } catch (e) { return true; } }
+function sendNotice_() { if (emailsOff_()) { try { Logger.log('Notice email suppressed (EMAILS_OFF)'); } catch (e) {} return; } return MailApp.sendEmail.apply(MailApp, arguments); }
